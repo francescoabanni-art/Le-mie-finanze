@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FinanzaSmart Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .bottom-sheet { transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .bottom-sheet.active { transform: translateY(0); }
+        .active-scale:active { transform: scale(0.95); transition: 0.1s; }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        body { -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body class="bg-gray-50 h-screen flex flex-col overflow-hidden text-gray-900">
+
+    <header class="bg-indigo-700 text-white p-6 pb-10 rounded-b-[2rem] shadow-lg">
+        <div class="flex justify-between items-center">
+            <div>
+                <p class="text-xs opacity-70 font-bold uppercase tracking-widest">Bilancio Disponibile</p>
+                <h1 id="totalBalance" class="text-3xl font-extrabold tracking-tight">€ 0,00</h1>
+            </div>
+            <button onclick="exportToCSV()" class="bg-indigo-600 p-3 rounded-xl active-scale border border-indigo-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto px-4 -mt-6 hide-scroll pb-24">
+        
+        <div id="view-dashboard" class="space-y-6">
+            <div class="bg-white p-4 rounded-3xl shadow-sm border border-gray-100">
+                <canvas id="expenseChart" style="max-height: 180px;"></canvas>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-white p-4 rounded-2xl shadow-sm border-b-4 border-green-500">
+                    <p class="text-[10px] uppercase font-black text-gray-400">Entrate</p>
+                    <p id="totalIncomes" class="text-xl font-bold text-green-600">€ 0</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border-b-4 border-red-500">
+                    <p class="text-[10px] uppercase font-black text-gray-400">Uscite</p>
+                    <p id="totalExpenses" class="text-xl font-bold text-red-600">€ 0</p>
+                </div>
+            </div>
+
+            <div>
+                <h3 class="text-lg font-bold mb-3 px-1">Recenti</h3>
+                <div id="transactionList" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <div id="view-goals" class="hidden space-y-4">
+            <h2 class="text-2xl font-black mt-4">Risparmi</h2>
+            <div id="goalsList" class="space-y-4"></div>
+            <button onclick="addNewGoal()" class="w-full py-4 border-2 border-dashed border-gray-300 rounded-2xl text-gray-500 font-bold active-scale">+ Aggiungi Obiettivo</button>
+        </div>
+    </main>
+
+    <nav class="bg-white/80 backdrop-blur-md border-t border-gray-100 h-20 fixed bottom-0 w-full flex justify-around items-center pb-4 z-30">
+        <button onclick="switchView('dashboard')" class="flex flex-col items-center p-2 active-scale text-indigo-600">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+            <span class="text-[10px] font-bold">HOME</span>
+        </button>
+        <button onclick="openModal()" class="bg-indigo-600 text-white p-4 rounded-2xl shadow-lg -mt-8 border-4 border-gray-50 active-scale">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="3" d="M12 4v16m8-8H4"></path></svg>
+        </button>
+        <button onclick="switchView('goals')" class="flex flex-col items-center p-2 active-scale text-gray-400">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+            <span class="text-[10px] font-bold">TARGET</span>
+        </button>
+    </nav>
+
+    <div id="modalOverlay" class="fixed inset-0 bg-black/40 hidden z-40 transition-opacity" onclick="closeModal()"></div>
+    <div id="bottomSheet" class="fixed bottom-0 left-0 right-0 bg-white rounded-t-[2.5rem] z-50 bottom-sheet p-8 shadow-2xl">
+        <div class="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mb-8"></div>
+        <form id="financeForm" class="space-y-6">
+            <div class="flex bg-gray-100 p-1 rounded-2xl">
+                <button type="button" onclick="setType('expense')" id="btnExp" class="flex-1 py-3 rounded-xl font-bold bg-white shadow-sm text-red-600">Uscita</button>
+                <button type="button" onclick="setType('income')" id="btnInc" class="flex-1 py-3 rounded-xl font-bold text-gray-500">Entrata</button>
+            </div>
+            
+            <input type="number" id="amount" placeholder="0.00" inputmode="decimal" class="w-full text-5xl font-black text-center outline-none" required>
+            
+            <select id="category" class="w-full p-4 bg-gray-50 rounded-2xl border-2 border-gray-100 font-bold">
+                <option value="Spesa">🛒 Spesa</option>
+                <option value="Auto">🚗 Trasporti</option>
+                <option value="Casa">🏠 Casa</option>
+                <option value="Svago">🍿 Tempo Libero</option>
+                <option value="Lavoro">💼 Stipendio</option>
+            </select>
+
+            <button type="submit" class="w-full py-5 bg-indigo-600 text-white rounded-2xl font-black text-xl shadow-xl active-scale">SALVA</button>
+        </form>
+    </div>
+
+    <script>
+        let data = JSON.parse(localStorage.getItem('finanzaData')) || { transactions: [], goals: [] };
+        let currentType = 'expense';
+        let chart;
+
+        // --- CORE LOGIC ---
+        function saveData() {
+            localStorage.setItem('finanzaData', JSON.stringify(data));
+            render();
+        }
+
+        function setType(t) {
+            currentType = t;
+            document.getElementById('btnExp').className = t === 'expense' ? 'flex-1 py-3 rounded-xl font-bold bg-white shadow-sm text-red-600' : 'flex-1 py-3 rounded-xl font-bold text-gray-500';
+            document.getElementById('btnInc').className = t === 'income' ? 'flex-1 py-3 rounded-xl font-bold bg-white shadow-sm text-green-600' : 'flex-1 py-3 rounded-xl font-bold text-gray-500';
+        }
+
+        function openModal() {
+            document.getElementById('modalOverlay').classList.remove('hidden');
+            document.getElementById('bottomSheet').classList.add('active');
+            setTimeout(() => document.getElementById('amount').focus(), 300);
+        }
+
+        function closeModal() {
+            document.getElementById('modalOverlay').classList.add('hidden');
+            document.getElementById('bottomSheet').classList.remove('active');
+            document.getElementById('financeForm').reset();
+        }
+
+        document.getElementById('financeForm').onsubmit = (e) => {
+            e.preventDefault();
+            const val = parseFloat(document.getElementById('amount').value);
+            data.transactions.unshift({
+                id: Date.now(),
+                amount: currentType === 'expense' ? -val : val,
+                cat: document.getElementById('category').value,
+                date: new Date().toLocaleDateString('it-IT')
+            });
+            saveData();
+            closeModal();
+        };
+
+        function deleteTx(id) {
+            if(confirm("Eliminare questa operazione?")) {
+                data.transactions = data.transactions.filter(t => t.id !== id);
+                saveData();
+            }
+        }
+
+        function exportToCSV() {
+            let csv = "Data;Categoria;Importo\n" + data.transactions.map(t => `${t.date};${t.cat};${t.amount}`).join("\n");
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.setAttribute('href', url);
+            a.setAttribute('download', 'Report_Finanze.csv');
+            a.click();
+        }
+
+        function addNewGoal() {
+            const name = prompt("Nome obiettivo?");
+            const target = prompt("Cifra da raggiungere?");
+            if(name && target) {
+                data.goals.push({ name, target: parseFloat(target), current: 0 });
+                saveData();
+            }
+        }
+
+        // --- RENDER ---
+        function render() {
+            const list = document.getElementById('transactionList');
+            const gList = document.getElementById('goalsList');
+            let bal = 0, inc = 0, exp = 0;
+            const cats = {};
+
+            list.innerHTML = '';
+            data.transactions.forEach(t => {
+                bal += t.amount;
+                if(t.amount > 0) inc += t.amount;
+                else {
+                    exp += Math.abs(t.amount);
+                    cats[t.cat] = (cats[t.cat] || 0) + Math.abs(t.amount);
+                }
+                list.innerHTML += `
+                    <div class="bg-white p-4 rounded-2xl flex justify-between items-center active-scale border border-gray-50 shadow-sm" onclick="deleteTx(${t.id})">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-full bg-gray-50 flex items-center justify-center text-lg">${t.cat.substring(0,2)}</div>
+                            <div><p class="font-bold text-sm">${t.cat}</p><p class="text-[10px] text-gray-400 font-medium">${t.date}</p></div>
+                        </div>
+                        <p class="font-black ${t.amount > 0 ? 'text-green-500' : 'text-red-500'}">${t.amount > 0 ? '+' : ''} €${Math.abs(t.amount).toFixed(2)}</p>
+                    </div>`;
+            });
+
+            document.getElementById('totalBalance').innerText = `€ ${bal.toLocaleString('it-IT', {minimumFractionDigits: 2})}`;
+            document.getElementById('totalIncomes').innerText = `€ ${inc.toFixed(0)}`;
+            document.getElementById('totalExpenses').innerText = `€ ${exp.toFixed(0)}`;
+
+            gList.innerHTML = '';
+            data.goals.forEach(g => {
+                const perc = Math.min((bal > 0 ? (bal/g.target)*100 : 0), 100).toFixed(0);
+                gList.innerHTML += `
+                    <div class="bg-white p-5 rounded-3xl shadow-sm border border-gray-100">
+                        <div class="flex justify-between font-bold text-sm mb-3"><span>${g.name}</span><span>${perc}%</span></div>
+                        <div class="w-full bg-gray-100 h-3 rounded-full overflow-hidden">
+                            <div class="bg-indigo-600 h-full transition-all" style="width:${perc}%"></div>
+                        </div>
+                        <p class="text-[10px] mt-2 text-gray-400 font-bold uppercase tracking-tight text-right">Target: € ${g.target}</p>
+                    </div>`;
+            });
+
+            if(chart) chart.destroy();
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            chart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(cats),
+                    datasets: [{ data: Object.values(cats), backgroundColor: ['#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6'], borderWidth: 0 }]
+                },
+                options: { cutout: '70%', plugins: { legend: { position: 'right', labels: { boxWidth: 8, font: { size: 10, weight: 'bold' } } } } }
+            });
+        }
+
+        function switchView(v) {
+            document.getElementById('view-dashboard').classList.toggle('hidden', v !== 'dashboard');
+            document.getElementById('view-goals').classList.toggle('hidden', v !== 'goals');
+        }
+
+        render();
+    </script>
+</body>
+</html>
